@@ -36,13 +36,13 @@ class RecorderService : Service() {
         acquireWakeLock()
         createChannel()
         startForeground(1, buildNotif(mode))
-        saveGps()
 
         when (mode) {
             "audio" -> startAudio()
             "video" -> startDualVideo()
             "photo" -> startDualPhoto()
         }
+        saveGps()
         return START_STICKY
     }
 
@@ -55,9 +55,7 @@ class RecorderService : Service() {
             val f = File(getExternalFilesDir(null), "gps.txt")
             val line = "${System.currentTimeMillis()} | lat=${loc?.latitude ?: "?"} | lon=${loc?.longitude ?: "?"}\n"
             f.appendText(line)
-        } catch (e: Exception) {
-            Log.e(TAG, "GPS failed", e)
-        }
+        } catch (e: Exception) { Log.e(TAG, "GPS failed", e) }
     }
 
     private fun acquireWakeLock() {
@@ -82,11 +80,7 @@ class RecorderService : Service() {
                 start()
             }
             isRecording = true
-            Log.d(TAG, "Audio recording started: ${f.absolutePath}")
-        } catch (e: Exception) {
-            Log.e(TAG, "Audio recording failed", e)
-            stopAll()
-        }
+        } catch (e: Exception) { Log.e(TAG, "Audio failed", e); stopAll() }
     }
 
     private fun startDualVideo() {
@@ -98,8 +92,9 @@ class RecorderService : Service() {
         val (backId, frontId) = pickBackFront(pair.toList())
         val ts = System.currentTimeMillis()
         try {
-            backRecorder = buildVideoRecorder(File(dirVideos(), "video_back_$ts.mp4"))
-            frontRecorder = buildVideoRecorder(File(dirVideos(), "video_front_$ts.mp4"))
+            // Seul l'arrière garde le micro (évite le conflit audio)
+            backRecorder = buildVideoRecorder(File(dirVideos(), "video_back_$ts.mp4"), withAudio = true)
+            frontRecorder = buildVideoRecorder(File(dirVideos(), "video_front_$ts.mp4"), withAudio = false)
             val backSurface = backRecorder!!.surface
             val frontSurface = frontRecorder!!.surface
             openCamera(mgr, backId) { camB ->
@@ -113,13 +108,13 @@ class RecorderService : Service() {
         } catch (e: Exception) { Log.e(TAG, "dual video failed", e); stopAll() }
     }
 
-    private fun buildVideoRecorder(f: File) = MediaRecorder(this).apply {
-        setAudioSource(MediaRecorder.AudioSource.MIC)
+    private fun buildVideoRecorder(f: File, withAudio: Boolean) = MediaRecorder(this).apply {
+        if (withAudio) setAudioSource(MediaRecorder.AudioSource.MIC)
         setVideoSource(MediaRecorder.VideoSource.SURFACE)
         setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
         setOutputFile(f.absolutePath)
         setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-        setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+        if (withAudio) setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
         setVideoFrameRate(30)
         prepare()
     }
@@ -171,22 +166,15 @@ class RecorderService : Service() {
                     img.close()
                     out.writeBytes(bytes)
                 }
-                r.close()
-                cam.close()
-                photoDone()
+                r.close(); cam.close(); photoDone()
             }, null)
-
-            val previewReq = cam.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                addTarget(reader.surface)
-            }
+            val previewReq = cam.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(reader.surface) }
             cam.createCaptureSession(listOf(reader.surface), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
                     s.setRepeatingRequest(previewReq.build(), null, null)
                     Handler(Looper.getMainLooper()).postDelayed({
                         try {
-                            val capReq = cam.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
-                                addTarget(reader.surface)
-                            }
+                            val capReq = cam.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply { addTarget(reader.surface) }
                             s.capture(capReq.build(), null, null)
                         } catch (e: Exception) { photoDone() }
                     }, 800)
@@ -196,10 +184,7 @@ class RecorderService : Service() {
         }
     }
 
-    private fun photoDone() {
-        pendingPhotos -= 1
-        if (pendingPhotos <= 0) stopAll()
-    }
+    private fun photoDone() { pendingPhotos -= 1; if (pendingPhotos <= 0) stopAll() }
 
     private fun startSingleVideo(mgr: CameraManager) {
         val id = mgr.cameraIdList.firstOrNull() ?: return stopAll()
@@ -219,8 +204,7 @@ class RecorderService : Service() {
             cam.createCaptureSession(listOf(surf), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
                     s.setRepeatingRequest(req.build(), null, null)
-                    rec.start()
-                    isRecording = true
+                    rec.start(); isRecording = true
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) { stopAll() }
             }, null)
@@ -253,18 +237,12 @@ class RecorderService : Service() {
         try { audioRecorder?.stop(); audioRecorder?.release() } catch (_: Exception) {}
         try { backCamera?.close() } catch (_: Exception) {}
         try { frontCamera?.close() } catch (_: Exception) {}
-        backRecorder = null
-        frontRecorder = null
-        audioRecorder = null
-        backSession = null
-        frontSession = null
-        backCamera = null
-        frontCamera = null
+        backRecorder = null; frontRecorder = null; audioRecorder = null
+        backSession = null; frontSession = null
+        backCamera = null; frontCamera = null
         isRecording = false
-        wakeLock?.release()
-        wakeLock = null
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        wakeLock?.release(); wakeLock = null
+        stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
 
     override fun onDestroy() { super.onDestroy(); stopAll() }
