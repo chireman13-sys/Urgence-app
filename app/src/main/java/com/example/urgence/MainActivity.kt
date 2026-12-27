@@ -5,8 +5,10 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
+import android.view.MotionEvent
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -26,7 +28,37 @@ class MainActivity : AppCompatActivity() {
         return Button(this).apply {
             text = texte
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#2E7D32"))
+            textSize = 16f
+            isAllCaps = false
+
+            val normal = GradientDrawable().apply {
+                setColor(Color.parseColor("#2E7D32"))
+                cornerRadius = 30f
+                setStroke(3, Color.parseColor("#1B5E20"))
+            }
+            val pressed = GradientDrawable().apply {
+                setColor(Color.parseColor("#1B5E20"))
+                cornerRadius = 30f
+                setStroke(3, Color.parseColor("#0D3D12"))
+            }
+
+            background = normal
+            setOnTouchListener { v, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> v.background = pressed
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.background = normal
+                }
+                false
+            }
+
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            params.setMargins(0, 16, 0, 16)
+            layoutParams = params
+
+            elevation = 8f
             setOnClickListener { action() }
         }
     }
@@ -42,13 +74,14 @@ class MainActivity : AppCompatActivity() {
 
         layout.addView(TextView(this).apply {
             text = "🚨 Urgence Discrète"
-            textSize = 20f
+            textSize = 22f
+            setPadding(0, 0, 0, 16)
         })
 
         layout.addView(TextView(this).apply {
             text = "2× Vol+ puis 1× Vol− = VIDÉO\n2× Vol− puis 1× Vol+ = AUDIO\n1× Vol+ puis 1× Vol− = PHOTO\n3× Vol+ = STOP"
             textSize = 14f
-            setPadding(0, 16, 0, 16)
+            setPadding(0, 0, 0, 32)
         })
 
         layout.addView(boutonVert("Activer le service d'accessibilité") {
