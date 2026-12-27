@@ -70,4 +70,60 @@ class MainActivity : AppCompatActivity() {
         val dir = File(getExternalFilesDir(null), dossier)
 
         if (!dir.exists() || dir.listFiles().isNullOrEmpty()) {
-            listContainer.addView(TextView
+            listContainer.addView(TextView(this).apply {
+                text = "Aucun fichier dans $dossier."
+                setPadding(0, 24, 0, 0)
+            })
+            return
+        }
+
+        val files = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
+
+        for (file in files) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 24, 0, 24)
+            }
+
+            row.addView(TextView(this).apply {
+                text = file.name
+                textSize = 14f
+            })
+
+            row.addView(Button(this).apply {
+                text = "▶️ Ouvrir"
+                setOnClickListener {
+                    val uri = FileProvider.getUriForFile(
+                        this@MainActivity,
+                        "com.example.urgence.provider",
+                        file
+                    )
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, mime)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    try { startActivity(intent) }
+                    catch (e: Exception) {
+                        Toast.makeText(this@MainActivity, "Impossible d'ouvrir : ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            })
+
+            listContainer.addView(row)
+        }
+    }
+
+    private fun requestPerms() {
+        val perms = arrayOf(
+            Manifest.permission.CAMERA,
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.POST_NOTIFICATIONS
+        )
+        val missing = perms.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, missing.toTypedArray(), 1)
+        }
+    }
+}
