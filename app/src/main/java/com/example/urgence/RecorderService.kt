@@ -92,9 +92,9 @@ class RecorderService : Service() {
         val (backId, frontId) = pickBackFront(pair.toList())
         val ts = System.currentTimeMillis()
         try {
-            // Seul l'arrière garde le micro (évite le conflit audio)
+            // Audio sur les DEUX caméras comme avant
             backRecorder = buildVideoRecorder(File(dirVideos(), "video_back_$ts.mp4"), withAudio = true)
-            frontRecorder = buildVideoRecorder(File(dirVideos(), "video_front_$ts.mp4"), withAudio = false)
+            frontRecorder = buildVideoRecorder(File(dirVideos(), "video_front_$ts.mp4"), withAudio = true)
             val backSurface = backRecorder!!.surface
             val frontSurface = frontRecorder!!.surface
             openCamera(mgr, backId) { camB ->
@@ -140,6 +140,7 @@ class RecorderService : Service() {
         }, null)
     }
 
+    // PHOTO CORRIGÉE (délai plus long + capture stable)
     private fun startDualPhoto() {
         cameraManager = getSystemService(CameraManager::class.java)
         val mgr = cameraManager ?: return stopAll()
@@ -172,12 +173,13 @@ class RecorderService : Service() {
             cam.createCaptureSession(listOf(reader.surface), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
                     s.setRepeatingRequest(previewReq.build(), null, null)
+                    // Attendre 1.5s pour que la caméra s'initialise vraiment
                     Handler(Looper.getMainLooper()).postDelayed({
                         try {
                             val capReq = cam.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply { addTarget(reader.surface) }
                             s.capture(capReq.build(), null, null)
                         } catch (e: Exception) { photoDone() }
-                    }, 800)
+                    }, 1500)
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) { photoDone() }
             }, null)
