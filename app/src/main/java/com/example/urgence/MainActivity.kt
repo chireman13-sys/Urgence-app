@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.*
@@ -19,6 +20,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var listContainer: LinearLayout
     private var currentFolder: String = ""
     private var currentMime: String = ""
+
+    private fun boutonVert(texte: String, action: () -> Unit): Button {
+        return Button(this).apply {
+            text = texte
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#2E7D32"))
+            setOnClickListener { action() }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,24 +50,20 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 16, 0, 16)
         })
 
-        layout.addView(Button(this).apply {
-            text = "Activer le service d'accessibilité"
-            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        layout.addView(boutonVert("Activer le service d'accessibilité") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
 
-        layout.addView(Button(this).apply {
-            text = "🎥 Voir les vidéos"
-            setOnClickListener { afficherFichiers("videos", "video/mp4") }
+        layout.addView(boutonVert("🎥 Voir les vidéos") {
+            afficherFichiers("videos", "video/mp4")
         })
 
-        layout.addView(Button(this).apply {
-            text = "🎙️ Voir les audios"
-            setOnClickListener { afficherFichiers("audios", "audio/mp4") }
+        layout.addView(boutonVert("🎙️ Voir les audios") {
+            afficherFichiers("audios", "audio/mp4")
         })
 
-        layout.addView(Button(this).apply {
-            text = "📷 Voir les photos"
-            setOnClickListener { afficherFichiers("photos", "image/jpeg") }
+        layout.addView(boutonVert("📷 Voir les photos") {
+            afficherFichiers("photos", "image/jpeg")
         })
 
         listContainer = LinearLayout(this).apply {
@@ -99,42 +105,36 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
             }
 
-            buttonsRow.addView(Button(this).apply {
-                text = "▶️ Ouvrir"
-                setOnClickListener {
-                    val uri = FileProvider.getUriForFile(
-                        this@MainActivity,
-                        "com.example.urgence.provider",
-                        file
-                    )
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, mime)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    try { startActivity(intent) }
-                    catch (e: Exception) {
-                        Toast.makeText(this@MainActivity, "Impossible d'ouvrir : ${e.message}", Toast.LENGTH_LONG).show()
-                    }
+            buttonsRow.addView(boutonVert("▶️ Ouvrir") {
+                val uri = FileProvider.getUriForFile(
+                    this@MainActivity,
+                    "com.example.urgence.provider",
+                    file
+                )
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, mime)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                try { startActivity(intent) }
+                catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Impossible d'ouvrir : ${e.message}", Toast.LENGTH_LONG).show()
                 }
             })
 
-            buttonsRow.addView(Button(this).apply {
-                text = "🗑️ Supprimer"
-                setOnClickListener {
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Supprimer")
-                        .setMessage("Supprimer ${file.name} ?")
-                        .setPositiveButton("Oui") { _, _ ->
-                            if (file.delete()) {
-                                Toast.makeText(this@MainActivity, "Fichier supprimé", Toast.LENGTH_SHORT).show()
-                                afficherFichiers(currentFolder, currentMime)
-                            } else {
-                                Toast.makeText(this@MainActivity, "Erreur de suppression", Toast.LENGTH_SHORT).show()
-                            }
+            buttonsRow.addView(boutonVert("🗑️ Supprimer") {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Supprimer")
+                    .setMessage("Supprimer ${file.name} ?")
+                    .setPositiveButton("Oui") { _, _ ->
+                        if (file.delete()) {
+                            Toast.makeText(this@MainActivity, "Fichier supprimé", Toast.LENGTH_SHORT).show()
+                            afficherFichiers(currentFolder, currentMime)
+                        } else {
+                            Toast.makeText(this@MainActivity, "Erreur de suppression", Toast.LENGTH_SHORT).show()
                         }
-                        .setNegativeButton("Non", null)
-                        .show()
-                }
+                    }
+                    .setNegativeButton("Non", null)
+                    .show()
             })
 
             row.addView(buttonsRow)
