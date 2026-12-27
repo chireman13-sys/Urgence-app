@@ -24,13 +24,17 @@ class RecorderService : Service() {
     private var frontSession: CameraCaptureSession? = null
     private var isRecording = false
     private var pendingPhotos = 0
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val mode = intent?.getStringExtra("mode") ?: return START_STICKY
         if (mode == "stop") { stopAll(); return START_STICKY }
         if (isRecording) return START_STICKY
+
+        acquireWakeLock()
         createChannel()
         startForeground(1, buildNotif(mode))
+
         when (mode) {
             "audio" -> startAudio()
             "video" -> startDualVideo()
@@ -39,10 +43,18 @@ class RecorderService : Service() {
         return START_STICKY
     }
 
-    private fun dir(): File = File(getExternalFilesDir(null), "urgence").apply { mkdirs() }
+    private fun acquireWakeLock() {
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Urgence::Recorder")
+        wakeLock?.acquire(10 * 60 * 1000L)
+    }
+
+    private fun dirVideos(): File = File(getExternalFilesDir(null), "videos").apply { mkdirs() }
+    private fun dirAudios(): File = File(getExternalFilesDir(null), "audios").apply { mkdirs() }
+    private fun dirPhotos(): File = File(getExternalFilesDir(null), "photos").apply { mkdirs() }
 
     private fun startAudio() {
-        val f = File(dir(), "audio_${System.currentTimeMillis()}.m4a")
+        val f = File(dirAudios(), "audio_${System.currentTimeMillis()}.m4a")
         audioRecorder = MediaRecorder(this).apply {
             setAudioSource(MediaRecorder.AudioSource.MIC)
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -63,8 +75,8 @@ class RecorderService : Service() {
         val (backId, frontId) = pickBackFront(pair.toList())
         val ts = System.currentTimeMillis()
         try {
-            backRecorder = buildVideoRecorder(File(dir(), "video_back_$ts.mp4"))
-            frontRecorder = buildVideoRecorder(File(dir(), "video_front_$ts.mp4"))
+            backRecorder = buildVideoRecorder(File(dirVideos(), "video_back_$ts.mp4"))
+            frontRecorder = buildVideoRecorder(File(dirVideos(), "video_front_$ts.mp4"))
             val backSurface = backRecorder!!.surface
             val frontSurface = frontRecorder!!.surface
             openCamera(mgr, backId) { camB ->
@@ -119,8 +131,8 @@ class RecorderService : Service() {
         val (backId, frontId) = pickBackFront(pair.toList())
         pendingPhotos = 2
         val ts = System.currentTimeMillis()
-        captureOne(mgr, backId, File(dir(), "photo_back_$ts.jpg"))
-        captureOne(mgr, frontId, File(dir(), "photo_front_$ts.jpg"))
+        captureOne(mgr, backId, File(dirPhotos(), "photo_back_$ts.jpg"))
+        captureOne(mgr, frontId, File(dirPhotos(), "photo_front_$ts.jpg"))
     }
 
     private fun captureOne(mgr: CameraManager, id: String, out: File) {
@@ -129,18 +141,33 @@ class RecorderService : Service() {
             val reader = ImageReader.newInstance(1280, 720, ImageFormat.JPEG, 2)
             reader.setOnImageAvailableListener({ r ->
                 val img = r.acquireLatestImage()
-                val buf = img.planes[0].buffer
-                val bytes = ByteArray(buf.remaining())
-                buf.get(bytes)
-                img.close()
-                out.writeBytes(bytes)
+                if (img != null) {
+                    val buf = img.planes[0].buffer
+                    val bytes = ByteArray(buf.remaining())
+                    buf.get(bytes)
+                    img.close()
+                    out.writeBytes(bytes)
+                }
                 r.close()
                 cam.close()
                 photoDone()
             }, null)
-            val req = cam.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply { addTarget(reader.surface) }
+
+            val previewReq = cam.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                addTarget(reader.surface)
+            }
             cam.createCaptureSession(listOf(reader.surface), object : CameraCaptureSession.StateCallback() {
-                override fun onConfigured(s: CameraCaptureSession) { s.capture(req.build(), null, null) }
+                override fun onConfigured(s: CameraCaptureSession) {
+                    s.setRepeatingRequest(previewReq.build(), null, null)
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        try {
+                            val capReq = cam.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+                                addTarget(reader.surface)
+                            }
+                            s.capture(capReq.build(), null, null)
+                        } catch (e: Exception) { photoDone() }
+                    }, 800)
+                }
                 override fun onConfigureFailed(s: CameraCaptureSession) { photoDone() }
             }, null)
         }
@@ -157,7 +184,7 @@ class RecorderService : Service() {
             setAudioSource(MediaRecorder.AudioSource.MIC)
             setVideoSource(MediaRecorder.VideoSource.SURFACE)
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            setOutputFile(File(dir(), "video_${System.currentTimeMillis()}.mp4").absolutePath)
+            setOutputFile(File(dirVideos(), "video_${System.currentTimeMillis()}.mp4").absolutePath)
             setVideoEncoder(MediaRecorder.VideoEncoder.H264)
             setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             prepare()
@@ -211,6 +238,8 @@ class RecorderService : Service() {
         backCamera = null
         frontCamera = null
         isRecording = false
+        wakeLock?.release()
+        wakeLock = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
