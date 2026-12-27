@@ -3,30 +3,114 @@ package com.example.urgence
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
+
+    private lateinit var layout: LinearLayout
+    private lateinit var listContainer: LinearLayout
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestPerms()
 
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(48,48,48,48)
+        layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 48, 48, 48)
         }
+
         layout.addView(TextView(this).apply {
-            text = "🚨 Urgence Discrète\n\n2× Vol+ puis 1× Vol− = VIDÉO (2 caméras)\n2× Vol− puis 1× Vol+ = AUDIO\n1× Vol+ puis 1× Vol− = PHOTO (2 caméras)\n3× Vol+ = STOP"
-            textSize = 15f
+            text = "🚨 Urgence Discrète"
+            textSize = 20f
         })
+
+        layout.addView(TextView(this).apply {
+            text = "2× Vol+ puis 1× Vol− = VIDÉO\n2× Vol− puis 1× Vol+ = AUDIO\n1× Vol+ puis 1× Vol− = PHOTO\n3× Vol+ = STOP"
+            textSize = 14f
+            setPadding(0, 16, 0, 16)
+        })
+
         layout.addView(Button(this).apply {
             text = "Activer le service d'accessibilité"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
-        setContentView(layout)
+
+        layout.addView(Button(this).apply {
+            text = "📂 Voir mes enregistrements"
+            setOnClickListener { afficherFichiers() }
+        })
+
+        listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        layout.addView(listContainer)
+
+        setContentView(ScrollView(this).apply { addView(layout) })
+    }
+
+    private fun afficherFichiers() {
+        listContainer.removeAllViews()
+        val dir = File(getExternalFilesDir(null), "urgence")
+
+        if (!dir.exists() || dir.listFiles().isNullOrEmpty()) {
+            listContainer.addView(TextView(this).apply {
+                text = "Aucun enregistrement pour le moment."
+                setPadding(0, 24, 0, 0)
+            })
+            return
+        }
+
+        val files = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
+
+        for (file in files) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 24, 0, 24)
+            }
+
+            row.addView(TextView(this).apply {
+                text = file.name
+                textSize = 14f
+            })
+
+            row.addView(Button(this).apply {
+                text = "▶️ Ouvrir"
+                setOnClickListener {
+                    val uri = FileProvider.getUriForFile(
+                        this@MainActivity,
+                        "com.example.urgence.provider",
+                        file
+                    )
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, getMime(file.name))
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    try { startActivity(intent) }
+                    catch (e: Exception) {
+                        Toast.makeText(this@MainActivity, "Impossible d'ouvrir : ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            })
+
+            listContainer.addView(row)
+        }
+    }
+
+    private fun getMime(name: String): String {
+        return when {
+            name.endsWith(".mp4") -> "video/mp4"
+            name.endsWith(".jpg") -> "image/jpeg"
+            name.endsWith(".m4a") -> "audio/mp4"
+            else -> "*/*"
+        }
     }
 
     private fun requestPerms() {
@@ -38,7 +122,8 @@ class MainActivity : AppCompatActivity() {
         val missing = perms.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
-        if (missing.isNotEmpty())
+        if (missing.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), 1)
+        }
     }
 }
