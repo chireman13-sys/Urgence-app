@@ -20,6 +20,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var listContainer: LinearLayout
     private var currentFolder: String = ""
     private var currentMime: String = ""
+    private val PIN_CODE = "1234"
 
     private fun boutonVert(texte: String, action: () -> Unit): Button {
         return Button(this).apply {
@@ -72,6 +73,29 @@ class MainActivity : AppCompatActivity() {
         layout.addView(listContainer)
 
         setContentView(ScrollView(this).apply { addView(layout) })
+
+        demanderPin()
+    }
+
+    private fun demanderPin() {
+        val input = EditText(this).apply {
+            hint = "Entrez le code PIN"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Code PIN")
+            .setMessage("Entrez le code pour accéder à l'application")
+            .setView(input)
+            .setCancelable(false)
+            .setPositiveButton("Valider") { dialog, _ ->
+                if (input.text.toString() == PIN_CODE) {
+                    dialog.dismiss()
+                } else {
+                    Toast.makeText(this, "Code incorrect", Toast.LENGTH_SHORT).show()
+                    demanderPin()
+                }
+            }
+            .show()
     }
 
     private fun afficherFichiers(dossier: String, mime: String) {
@@ -146,7 +170,9 @@ class MainActivity : AppCompatActivity() {
         val perms = arrayOf(
             Manifest.permission.CAMERA,
             Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.POST_NOTIFICATIONS
+            Manifest.permission.POST_NOTIFICATIONS,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
         )
         val missing = perms.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
