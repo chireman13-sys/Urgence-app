@@ -55,7 +55,7 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            params.setMargins(0, 16, 0, 16)
+            params.setMargins(0, 6, 0, 6)
             layoutParams = params
 
             elevation = 8f
