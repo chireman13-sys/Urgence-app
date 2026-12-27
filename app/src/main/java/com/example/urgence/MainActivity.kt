@@ -24,7 +24,7 @@ class MainActivity : AppCompatActivity() {
     private var currentMime: String = ""
     private val PIN_CODE = "1234"
 
-    private fun boutonVert(texte: String, action: () -> Unit, stretch: Boolean = true): Button {
+    private fun boutonVert(texte: String, stretch: Boolean = true, action: () -> Unit): Button {
         return Button(this).apply {
             text = texte
             setTextColor(Color.WHITE)
