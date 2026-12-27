@@ -23,7 +23,6 @@ class RecorderService : Service() {
     private var backSession: CameraCaptureSession? = null
     private var frontSession: CameraCaptureSession? = null
     private var isRecording = false
-    private var isPhotoMode = false
     private var pendingPhotos = 0
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -49,7 +48,8 @@ class RecorderService : Service() {
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             setOutputFile(f.absolutePath)
             setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            prepare(); start()
+            prepare()
+            start()
         }
         isRecording = true
     }
@@ -63,9 +63,9 @@ class RecorderService : Service() {
         val (backId, frontId) = pickBackFront(pair.toList())
         val ts = System.currentTimeMillis()
         try {
-            backRecorder  = buildVideoRecorder(File(dir(), "video_back_$ts.mp4"))
+            backRecorder = buildVideoRecorder(File(dir(), "video_back_$ts.mp4"))
             frontRecorder = buildVideoRecorder(File(dir(), "video_front_$ts.mp4"))
-            val backSurface  = backRecorder!!.surface
+            val backSurface = backRecorder!!.surface
             val frontSurface = frontRecorder!!.surface
             openCamera(mgr, backId) { camB ->
                 backCamera = camB
@@ -94,7 +94,8 @@ class RecorderService : Service() {
         val reqF = camF.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply { addTarget(surfF) }
         camB.createCaptureSession(listOf(surfB), object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(s: CameraCaptureSession) {
-                backSession = s; s.setRepeatingRequest(reqB.build(), null, null)
+                backSession = s
+                s.setRepeatingRequest(reqB.build(), null, null)
                 try { backRecorder?.start(); frontRecorder?.start() } catch (e: Exception) { stopAll() }
                 isRecording = true
             }
@@ -102,7 +103,8 @@ class RecorderService : Service() {
         }, null)
         camF.createCaptureSession(listOf(surfF), object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(s: CameraCaptureSession) {
-                frontSession = s; s.setRepeatingRequest(reqF.build(), null, null)
+                frontSession = s
+                s.setRepeatingRequest(reqF.build(), null, null)
             }
             override fun onConfigureFailed(s: CameraCaptureSession) { stopAll() }
         }, null)
@@ -115,7 +117,7 @@ class RecorderService : Service() {
         val pair = concurrent.firstOrNull { it.size >= 2 }
         if (pair == null) { stopAll(); return }
         val (backId, frontId) = pickBackFront(pair.toList())
-        pendingPhotos = 2; isPhotoMode = true
+        pendingPhotos = 2
         val ts = System.currentTimeMillis()
         captureOne(mgr, backId, File(dir(), "photo_back_$ts.jpg"))
         captureOne(mgr, frontId, File(dir(), "photo_front_$ts.jpg"))
@@ -128,8 +130,13 @@ class RecorderService : Service() {
             reader.setOnImageAvailableListener({ r ->
                 val img = r.acquireLatestImage()
                 val buf = img.planes[0].buffer
-                val bytes = ByteArray(buf.remaining()); buf.get(bytes)
-                img.close(); out.writeBytes(bytes); r.close(); cam.close(); photoDone()
+                val bytes = ByteArray(buf.remaining())
+                buf.get(bytes)
+                img.close()
+                out.writeBytes(bytes)
+                r.close()
+                cam.close()
+                photoDone()
             }, null)
             val req = cam.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply { addTarget(reader.surface) }
             cam.createCaptureSession(listOf(reader.surface), object : CameraCaptureSession.StateCallback() {
@@ -139,7 +146,10 @@ class RecorderService : Service() {
         }
     }
 
-    private fun photoDone() { pendingPhotos--; if (pendingPhotos <= 0) stopAll() }
+    private fun photoDone() {
+        pendingPhotos -= 1
+        if (pendingPhotos <= 0) stopAll()
+    }
 
     private fun startSingleVideo(mgr: CameraManager) {
         val id = mgr.cameraIdList.firstOrNull() ?: return stopAll()
@@ -153,12 +163,14 @@ class RecorderService : Service() {
             prepare()
         }
         openCamera(mgr, id) { cam ->
-            if (cam == null) return@openCamera stopAll()
+            if (cam == null) { stopAll(); return@openCamera }
             val surf = rec.surface
             val req = cam.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply { addTarget(surf) }
             cam.createCaptureSession(listOf(surf), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
-                    s.setRepeatingRequest(req.build(), null, null); rec.start(); isRecording = true
+                    s.setRepeatingRequest(req.build(), null, null)
+                    rec.start()
+                    isRecording = true
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) { stopAll() }
             }, null)
@@ -175,13 +187,11 @@ class RecorderService : Service() {
         } catch (e: Exception) { cb(null) }
     }
 
-    private fun isFront(id: String): Boolean =
-        cameraManager?.getCameraCharacteristics(id)?.get(CameraCharacteristics.LENS_FACING)
-            == CameraCharacteristics.LENS_FACING_FRONT
+    private fun isFront(id: String): Boolean = cameraManager?.getCameraCharacteristics(id)?.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
 
     private fun pickBackFront(ids: List<String>): Pair<String, String> {
         val front = ids.firstOrNull { isFront(it) } ?: ids[0]
-        val back  = ids.firstOrNull { !isFront(it) } ?: ids.getOrElse(1) { ids[0] }
+        val back = ids.firstOrNull { !isFront(it) } ?: ids.getOrElse(1) { ids[0] }
         return back to front
     }
 
@@ -193,11 +203,16 @@ class RecorderService : Service() {
         try { audioRecorder?.stop(); audioRecorder?.release() } catch (_: Exception) {}
         try { backCamera?.close() } catch (_: Exception) {}
         try { frontCamera?.close() } catch (_: Exception) {}
-        backRecorder = null; frontRecorder = null; audioRecorder = null
-        backSession = null; frontSession = null
-        backCamera = null; frontCamera = null
-        isRecording = false; isPhotoMode = false
-        stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
+        backRecorder = null
+        frontRecorder = null
+        audioRecorder = null
+        backSession = null
+        frontSession = null
+        backCamera = null
+        frontCamera = null
+        isRecording = false
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     override fun onDestroy() { super.onDestroy(); stopAll() }
