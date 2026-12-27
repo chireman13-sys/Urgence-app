@@ -54,6 +54,7 @@ class RecorderService : Service() {
     private fun dirPhotos(): File = File(getExternalFilesDir(null), "photos").apply { mkdirs() }
 
     private fun startAudio() {
+    try {
         val f = File(dirAudios(), "audio_${System.currentTimeMillis()}.m4a")
         audioRecorder = MediaRecorder(this).apply {
             setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -64,7 +65,12 @@ class RecorderService : Service() {
             start()
         }
         isRecording = true
+        Log.d(TAG, "Audio recording started: ${f.absolutePath}")
+    } catch (e: Exception) {
+        Log.e(TAG, "Audio recording failed", e)
+        stopAll()
     }
+}
 
     private fun startDualVideo() {
         cameraManager = getSystemService(CameraManager::class.java)
