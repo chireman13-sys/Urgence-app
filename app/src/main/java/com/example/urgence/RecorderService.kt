@@ -1,9 +1,11 @@
 package com.example.urgence
 
+import android.annotation.SuppressLint
 import android.app.*
 import android.content.*
 import android.graphics.ImageFormat
 import android.hardware.camera2.*
+import android.location.LocationManager
 import android.media.*
 import android.os.*
 import android.util.Log
@@ -34,6 +36,7 @@ class RecorderService : Service() {
         acquireWakeLock()
         createChannel()
         startForeground(1, buildNotif(mode))
+        saveGps()
 
         when (mode) {
             "audio" -> startAudio()
@@ -41,6 +44,20 @@ class RecorderService : Service() {
             "photo" -> startDualPhoto()
         }
         return START_STICKY
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun saveGps() {
+        try {
+            val lm = getSystemService(LOCATION_SERVICE) as LocationManager
+            val loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+            val f = File(getExternalFilesDir(null), "gps.txt")
+            val line = "${System.currentTimeMillis()} | lat=${loc?.latitude ?: "?"} | lon=${loc?.longitude ?: "?"}\n"
+            f.appendText(line)
+        } catch (e: Exception) {
+            Log.e(TAG, "GPS failed", e)
+        }
     }
 
     private fun acquireWakeLock() {
@@ -54,23 +71,23 @@ class RecorderService : Service() {
     private fun dirPhotos(): File = File(getExternalFilesDir(null), "photos").apply { mkdirs() }
 
     private fun startAudio() {
-    try {
-        val f = File(dirAudios(), "audio_${System.currentTimeMillis()}.m4a")
-        audioRecorder = MediaRecorder(this).apply {
-            setAudioSource(MediaRecorder.AudioSource.MIC)
-            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            setOutputFile(f.absolutePath)
-            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            prepare()
-            start()
+        try {
+            val f = File(dirAudios(), "audio_${System.currentTimeMillis()}.m4a")
+            audioRecorder = MediaRecorder(this).apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setOutputFile(f.absolutePath)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                prepare()
+                start()
+            }
+            isRecording = true
+            Log.d(TAG, "Audio recording started: ${f.absolutePath}")
+        } catch (e: Exception) {
+            Log.e(TAG, "Audio recording failed", e)
+            stopAll()
         }
-        isRecording = true
-        Log.d(TAG, "Audio recording started: ${f.absolutePath}")
-    } catch (e: Exception) {
-        Log.e(TAG, "Audio recording failed", e)
-        stopAll()
     }
-}
 
     private fun startDualVideo() {
         cameraManager = getSystemService(CameraManager::class.java)
@@ -217,54 +234,4 @@ class RecorderService : Service() {
                 override fun onDisconnected(cam: CameraDevice) = cb(null)
                 override fun onError(cam: CameraDevice, e: Int) = cb(null)
             }, null)
-        } catch (e: Exception) { cb(null) }
-    }
-
-    private fun isFront(id: String): Boolean = cameraManager?.getCameraCharacteristics(id)?.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
-
-    private fun pickBackFront(ids: List<String>): Pair<String, String> {
-        val front = ids.firstOrNull { isFront(it) } ?: ids[0]
-        val back = ids.firstOrNull { !isFront(it) } ?: ids.getOrElse(1) { ids[0] }
-        return back to front
-    }
-
-    private fun stopAll() {
-        try { backSession?.close() } catch (_: Exception) {}
-        try { frontSession?.close() } catch (_: Exception) {}
-        try { backRecorder?.stop(); backRecorder?.release() } catch (_: Exception) {}
-        try { frontRecorder?.stop(); frontRecorder?.release() } catch (_: Exception) {}
-        try { audioRecorder?.stop(); audioRecorder?.release() } catch (_: Exception) {}
-        try { backCamera?.close() } catch (_: Exception) {}
-        try { frontCamera?.close() } catch (_: Exception) {}
-        backRecorder = null
-        frontRecorder = null
-        audioRecorder = null
-        backSession = null
-        frontSession = null
-        backCamera = null
-        frontCamera = null
-        isRecording = false
-        wakeLock?.release()
-        wakeLock = null
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
-    }
-
-    override fun onDestroy() { super.onDestroy(); stopAll() }
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            val ch = NotificationChannel("urg", "Urgence", NotificationManager.IMPORTANCE_LOW)
-            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
-    }
-
-    private fun buildNotif(m: String): Notification =
-        NotificationCompat.Builder(this, "urg")
-            .setContentTitle("Urgence")
-            .setContentText("Enregistrement $m en cours")
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setOngoing(true)
-            .build()
-}
