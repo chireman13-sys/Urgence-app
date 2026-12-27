@@ -24,11 +24,11 @@ class MainActivity : AppCompatActivity() {
     private var currentMime: String = ""
     private val PIN_CODE = "1234"
 
-    private fun boutonVert(texte: String, action: () -> Unit): Button {
+    private fun boutonVert(texte: String, action: () -> Unit, stretch: Boolean = true): Button {
         return Button(this).apply {
             text = texte
             setTextColor(Color.WHITE)
-            textSize = 16f
+            textSize = 15f
             isAllCaps = false
 
             val normal = GradientDrawable().apply {
@@ -51,11 +51,19 @@ class MainActivity : AppCompatActivity() {
                 false
             }
 
-            val params = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            params.setMargins(0, 6, 0, 6)
+            val params = if (stretch) {
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            } else {
+                LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+            }
+            params.setMargins(6, 6, 6, 6)
             layoutParams = params
 
             elevation = 8f
@@ -69,19 +77,19 @@ class MainActivity : AppCompatActivity() {
 
         layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 48, 48, 48)
+            setPadding(32, 32, 32, 32)
         }
 
         layout.addView(TextView(this).apply {
             text = "🚨 Urgence Discrète"
-            textSize = 22f
-            setPadding(0, 0, 0, 16)
+            textSize = 20f
+            setPadding(0, 0, 0, 8)
         })
 
         layout.addView(TextView(this).apply {
             text = "2× Vol+ puis 1× Vol− = VIDÉO\n2× Vol− puis 1× Vol+ = AUDIO\n1× Vol+ puis 1× Vol− = PHOTO\n3× Vol+ = STOP"
-            textSize = 14f
-            setPadding(0, 0, 0, 32)
+            textSize = 13f
+            setPadding(0, 0, 0, 16)
         })
 
         layout.addView(boutonVert("Activer le service d'accessibilité") {
@@ -140,7 +148,7 @@ class MainActivity : AppCompatActivity() {
         if (!dir.exists() || dir.listFiles().isNullOrEmpty()) {
             listContainer.addView(TextView(this).apply {
                 text = "Aucun fichier dans $dossier."
-                setPadding(0, 24, 0, 0)
+                setPadding(0, 16, 0, 0)
             })
             return
         }
@@ -150,19 +158,20 @@ class MainActivity : AppCompatActivity() {
         for (file in files) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(0, 24, 0, 24)
+                setPadding(0, 8, 0, 8)
             }
 
             row.addView(TextView(this).apply {
                 text = file.name
-                textSize = 14f
+                textSize = 13f
+                setPadding(8, 4, 8, 4)
             })
 
             val buttonsRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
             }
 
-            buttonsRow.addView(boutonVert("▶️ Ouvrir") {
+            buttonsRow.addView(boutonVert("▶️ Ouvrir", stretch = false) {
                 val uri = FileProvider.getUriForFile(
                     this@MainActivity,
                     "com.example.urgence.provider",
@@ -178,7 +187,7 @@ class MainActivity : AppCompatActivity() {
                 }
             })
 
-            buttonsRow.addView(boutonVert("🗑️ Supprimer") {
+            buttonsRow.addView(boutonVert("🗑️ Supprimer", stretch = false) {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Supprimer")
                     .setMessage("Supprimer ${file.name} ?")
