@@ -1,6 +1,7 @@
 package com.example.urgence
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -16,6 +17,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var layout: LinearLayout
     private lateinit var listContainer: LinearLayout
+    private var currentFolder: String = ""
+    private var currentMime: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +69,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun afficherFichiers(dossier: String, mime: String) {
+        currentFolder = dossier
+        currentMime = mime
         listContainer.removeAllViews()
         val dir = File(getExternalFilesDir(null), dossier)
 
@@ -90,7 +95,11 @@ class MainActivity : AppCompatActivity() {
                 textSize = 14f
             })
 
-            row.addView(Button(this).apply {
+            val buttonsRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+
+            buttonsRow.addView(Button(this).apply {
                 text = "▶️ Ouvrir"
                 setOnClickListener {
                     val uri = FileProvider.getUriForFile(
@@ -109,6 +118,26 @@ class MainActivity : AppCompatActivity() {
                 }
             })
 
+            buttonsRow.addView(Button(this).apply {
+                text = "🗑️ Supprimer"
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Supprimer")
+                        .setMessage("Supprimer ${file.name} ?")
+                        .setPositiveButton("Oui") { _, _ ->
+                            if (file.delete()) {
+                                Toast.makeText(this@MainActivity, "Fichier supprimé", Toast.LENGTH_SHORT).show()
+                                afficherFichiers(currentFolder, currentMime)
+                            } else {
+                                Toast.makeText(this@MainActivity, "Erreur de suppression", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .setNegativeButton("Non", null)
+                        .show()
+                }
+            })
+
+            row.addView(buttonsRow)
             listContainer.addView(row)
         }
     }
