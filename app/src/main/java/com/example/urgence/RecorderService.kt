@@ -234,4 +234,54 @@ class RecorderService : Service() {
                 override fun onDisconnected(cam: CameraDevice) = cb(null)
                 override fun onError(cam: CameraDevice, e: Int) = cb(null)
             }, null)
+        } catch (e: Exception) { cb(null) }
+    }
+
+    private fun isFront(id: String): Boolean = cameraManager?.getCameraCharacteristics(id)?.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
+
+    private fun pickBackFront(ids: List<String>): Pair<String, String> {
+        val front = ids.firstOrNull { isFront(it) } ?: ids[0]
+        val back = ids.firstOrNull { !isFront(it) } ?: ids.getOrElse(1) { ids[0] }
+        return back to front
+    }
+
+    private fun stopAll() {
+        try { backSession?.close() } catch (_: Exception) {}
+        try { frontSession?.close() } catch (_: Exception) {}
+        try { backRecorder?.stop(); backRecorder?.release() } catch (_: Exception) {}
+        try { frontRecorder?.stop(); frontRecorder?.release() } catch (_: Exception) {}
+        try { audioRecorder?.stop(); audioRecorder?.release() } catch (_: Exception) {}
+        try { backCamera?.close() } catch (_: Exception) {}
+        try { frontCamera?.close() } catch (_: Exception) {}
+        backRecorder = null
+        frontRecorder = null
+        audioRecorder = null
+        backSession = null
+        frontSession = null
+        backCamera = null
+        frontCamera = null
+        isRecording = false
+        wakeLock?.release()
+        wakeLock = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() { super.onDestroy(); stopAll() }
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val ch = NotificationChannel("urg", "Urgence", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
+    }
+
+    private fun buildNotif(m: String): Notification =
+        NotificationCompat.Builder(this, "urg")
+            .setContentTitle("Urgence")
+            .setContentText("Enregistrement $m en cours")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setOngoing(true)
+            .build()
+}
