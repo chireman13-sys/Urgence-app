@@ -28,7 +28,7 @@ class VolumeAccessibilityService : AccessibilityService() {
             "+-"  -> { trigger("photo"); seq.clear() }
             "+++" -> { trigger("stop");  seq.clear() }
         }
-        return true
+        return false // ← laisse le système gérer le volume normalement
     }
 
     private fun trigger(mode: String) {
